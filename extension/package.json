@@ -15,13 +15,13 @@
   "dependencies": {
     "@vegsnap/core": "workspace:*",
     "country-flag-emoji-polyfill": "^0.1.10",
-    "preact": "^11.2.0"
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.2",
     "@types/bun": "^1.4.5",
     "happy-dom": "^21.0.4",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "wxt": "^0.21.5"
   }
 }
