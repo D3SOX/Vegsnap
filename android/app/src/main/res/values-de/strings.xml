@@ -239,7 +239,10 @@
     <string name="hosted_ai">Vegsnap KI</string>
     <string name="hosted_ai_connect">Kostenlose KI verbinden</string>
     <string name="hosted_ai_error">Die kostenlose KI ist nicht verfügbar, abgelaufen oder das Kontingent ist aufgebraucht. Versuche später erneut, dich zu verbinden. Datenbankprüfungen, ChatGPT und dein eigener API-Schlüssel bleiben verfügbar.</string>
-    <string name="hosted_ai_hint">Begrenzte kostenlose Prüfungen ohne Abo oder API-Schlüssel. Ausgewählter Produkttext und Fotos gehen über Cloudflare an Anthropic (Claude). Der Zugang läuft nach 24 Stunden ab; Kontingente werden um Mitternacht UTC zurückgesetzt.</string>
+    <string name="hosted_ai_hint">Begrenzte kostenlose Prüfungen ohne Abo oder API-Schlüssel. Ausgewählter Produkttext und Fotos gehen über Cloudflare an Anthropic (Claude). Der Zugang läuft nach 90 Tagen ohne Nutzung ab; Kontingente werden um Mitternacht UTC zurückgesetzt.</string>
+    <string name="hosted_ai_missed">Vegsnap KI war bei dieser Prüfung nicht verbunden oder der Zugang war abgelaufen. Verbinde sie und prüfe erneut, um ein vollständigeres Ergebnis zu erhalten.</string>
+    <string name="hosted_ai_missed_action">Verbinden und erneut prüfen</string>
+    <string name="hosted_ai_missed_title">Ohne KI geprüft</string>
     <string name="hosted_ai_pending">Im Browser bestätigen und zu Vegsnap zurückkehren. Die Verbindung wird automatisch aktualisiert.</string>
     <string name="hosted_ai_refresh">Verbindung aktualisieren</string>
     <string name="hosted_ai_refresh_hint">Verbinden, um dein kostenloses Kontingent zu erhalten.</string>

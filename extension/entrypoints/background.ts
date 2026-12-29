@@ -308,7 +308,8 @@ export default defineBackground(() => {
           case 'restore-replies': await changeSettings(restoreReplies); return { ok: true, result: null };
           case 'hosted': {
             if (!['connect', 'status', 'disconnect'].includes(String(message.command))) throw new Error('Invalid hosted command.');
-            const result = await hostedCommand(message.command as 'connect' | 'status' | 'disconnect');
+            if (message.recheck !== undefined && (typeof message.recheck !== 'string' || message.command !== 'connect')) throw new Error('Invalid hosted recheck.');
+            const result = await hostedCommand(message.command as 'connect' | 'status' | 'disconnect', { recheck: message.recheck });
             await stateChanged();
             return { ok: true, result };
           }

@@ -55,11 +55,17 @@ internal fun AppSettings.forAnalysis(hostedBaseUrl: String, hostedModel: String,
 internal fun aiConnectionReady(settings: AppSettings, chatGPT: ChatGPTStatus, hostedAI: HostedAIStatus,
     apiToken: String, hostedToken: String): Boolean = when (settings.connection) {
     "chatgpt" -> chatGPT.connected && settings.chatgptModel.isNotBlank()
-    "hosted" -> hostedAI.state == "connected" && hostedAI.enabled != false && hostedToken.matches(Regex("[a-f0-9]{64}"))
+    "hosted" -> hostedAI.state in setOf("connected", "unknown") && hostedAI.enabled != false && hostedToken.matches(Regex("[a-f0-9]{64}"))
     "api" -> validEndpoint(settings.baseUrl) && settings.model.isNotBlank() &&
         (apiToken.isNotBlank() || settings.baseUrl.toHttpUrlOrNull()?.host in setOf("localhost", "127.0.0.1", "::1"))
     else -> false
 }
+
+/** An undecided result that Vegsnap AI could still improve because it had no working access during the check. */
+internal fun missedHostedAI(result: JSONObject, settings: AppSettings, retryFailure: AIErrorCode? = null): Boolean =
+    settings.connection == "hosted" && !settings.offline && result.optString("outcome") == "uncertain" && !result.optBoolean("usedAI") &&
+        (result.optString("aiStatus") in setOf("disabled", "unconfigured") || retryFailure == AIErrorCode.AUTHENTICATION ||
+            result.optString("aiStatus") == "failed" && result.optJSONObject("aiError")?.optString("code") == AIErrorCode.AUTHENTICATION.code)
 
 internal fun appSettingsFromPreferences(p: Preferences, defaults: AppSettings = AppSettings()): AppSettings = AppSettings(
     true, p[stringPreferencesKey("url")] ?: defaults.baseUrl,

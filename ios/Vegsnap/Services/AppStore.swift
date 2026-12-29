@@ -30,6 +30,8 @@ import CryptoKit
     private var chatGPTTask: Task<Void, Never>?
     private var backgroundID: UIBackgroundTaskIdentifier = .invalid
     private var savedFallbackCountry: String
+    /// ID of the result to check again once browser verification has finished.
+    private var hostedRecheck: String?
 
     init(root: URL? = nil, inboxDirectory: URL? = nil) throws {
         self.inboxDirectory = inboxDirectory ?? FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.vegsnap.ios")
@@ -57,6 +59,12 @@ import CryptoKit
         engine.progress = { [weak self] id, stage in self?.setStatus(id, stage) }
         hiddenReplies = try files.read("hidden-replies.json") ?? []
         chatGPT.loadStatus()
+        hosted.onConnected = { [weak self] in
+            guard let self, let id = hostedRecheck else { return }
+            hostedRecheck = nil
+            // Read it again: the result may have been corrected or deleted during verification.
+            if let saved = history.first(where: { $0.id == id }) { recheck(saved) }
+        }
         try reloadPacks()
     }
     var locale: String { settings.language == "system" ? language : settings.language }
@@ -180,7 +188,8 @@ import CryptoKit
             if config.connection != "hosted" && config.vision { config.vision = try engine.acceptsImages(config.model, metadata: config.connection == "chatgpt" ? chatGPT.modelMetadata[config.model] : nil) }
             if config.vision { input.images = photos.map { "data:image/jpeg;base64," + $0.base64EncodedString() } }
             // A photograph-only check must reach the decision engine even with AI vision disabled.
-            if input.images == nil && !photos.isEmpty && !input.hasContent { input.name = L("Photo check"); config.aiEnabled = false }
+            let photoWithoutVision = input.images == nil && !photos.isEmpty && !input.hasContent
+            if photoWithoutVision { input.name = L("Photo check"); config.aiEnabled = false }
             let token: String
             if config.aiEnabled && !config.offline && !config.model.isEmpty {
                 if config.connection == "chatgpt" { token = ""; config.baseUrl = "https://api.openai.com/v1" }
@@ -212,6 +221,9 @@ import CryptoKit
                     result.warnings.append(L("Local text recognition also failed; earlier evidence has been kept."))
                 }
             }
+            if photoWithoutVision && result.aiStatus == "disabled" { result.aiStatus = "vision_disabled" }
+            // The refused session is confirmed before the next check decides whether to use AI.
+            if config.connection == "hosted" && result.aiError?.code == "authentication" { hosted.refresh() }
             if job.input.autoMarket == nil && !config.automaticCountry { result.identity.marketSource = "fallback" }
             try Task.checkCancellation()
             let name = (result.identity.name ?? job.input.name).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -345,8 +357,17 @@ import CryptoKit
             saveSettings()
         }
     }
+    func connectHosted(recheck id: String? = nil) {
+        hostedRecheck = id; hosted.connect()
+    }
+    func recheck(_ saved: SavedCheck) {
+        if enqueue(input: saved.input ?? saved.result.retryInput, photos: saved.photos, previousID: saved.id) {
+            selectedResult = nil
+            selectedTab = "check"
+        }
+    }
     func disconnectHosted() async {
-        guard !disconnectingHosted else { return }; disconnectingHosted = true
+        guard !disconnectingHosted else { return }; disconnectingHosted = true; hostedRecheck = nil
         defer { disconnectingHosted = false }
         hosted.cancel(); await stopConnection("hosted")
         do { try hosted.disconnect(offline: settings.offline) } catch { report(error) }

@@ -4,9 +4,10 @@ import { aiFetch, AI_DATA, requireDataConsent } from './data-consent';
 import { endpointOrigin } from './settings';
 import { isRecord } from './protocol';
 
-export interface HostedStatus { state: 'signedout' | 'pending' | 'connected'; remaining?: number; expiresAt?: number; enabled?: boolean; }
+export interface HostedStatus { state: 'signedout' | 'pending' | 'connected'; remaining?: number; expiresAt?: number; enabled?: boolean;
+  /** A saved result this window should check again now that access works. */ recheck?: string; }
 export async function hostedToken(): Promise<string> {
-  const value: unknown = (await browser.storage.session.get('hostedCredential')).hostedCredential;
+  const value: unknown = (await browser.storage.local.get('hostedCredential')).hostedCredential;
   return isRecord(value) && value.endpoint === HOSTED_AI.baseUrl && typeof value.token === 'string' && /^[a-f0-9]{64}$/.test(value.token) ? value.token : '';
 }
 async function call(path: string, token: string, method = 'GET', body?: string) {
@@ -16,15 +17,29 @@ async function call(path: string, token: string, method = 'GET', body?: string) 
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body } : {}), signal: AbortSignal.timeout(15_000) });
 }
 let commands = Promise.resolve<HostedStatus>({ state: 'signedout' });
-export function hostedCommand(command: 'connect' | 'status' | 'disconnect'): Promise<HostedStatus> {
-  const next = commands.catch(() => ({ state: 'signedout' } as const)).then(() => run(command));
+/** Commands run in turn, so only one window can claim a check that waited for browser verification. */
+export function hostedCommand(command: 'connect' | 'status' | 'disconnect', page?: { recheck?: string }): Promise<HostedStatus> {
+  const next = commands.catch(() => ({ state: 'signedout' } as const)).then(async () => {
+    if (command === 'connect' && page?.recheck) await browser.storage.session.set({ hostedRecheck: page.recheck });
+    else if (command !== 'status') await browser.storage.session.remove('hostedRecheck');
+    const status = await run(command);
+    if (!page || status.state !== 'connected' || status.enabled === false) return status;
+    const recheck: unknown = (await browser.storage.session.get('hostedRecheck')).hostedRecheck;
+    if (typeof recheck !== 'string') return status;
+    await browser.storage.session.remove('hostedRecheck');
+    return { ...status, recheck };
+  });
   commands = next;
   return next;
+}
+async function removeAccess() {
+  await browser.storage.local.remove('hostedCredential');
+  await browser.storage.session.remove('hostedStatus');
 }
 async function run(command: 'connect' | 'status' | 'disconnect'): Promise<HostedStatus> {
   let token = await hostedToken();
   if (command === 'disconnect') {
-    await browser.storage.session.remove(['hostedCredential', 'hostedStatus']);
+    await removeAccess();
     if (token) { try { await call('/api/session', token, 'DELETE'); } catch { /* Local access is already removed; remote access expires. */ } }
     return { state: 'signedout' };
   }
@@ -36,13 +51,15 @@ async function run(command: 'connect' | 'status' | 'disconnect'): Promise<Hosted
     token ||= randomId();
     const response = await call('/api/connect', token, 'POST', JSON.stringify({ installationId }));
     if (!response.ok) throw new Error(response.status === 503 ? 'Free AI checks are not available yet.' : 'The free connection allowance is unavailable. Try again later.');
-    await browser.storage.session.set({ hostedCredential: { endpoint: HOSTED_AI.baseUrl, token }, hostedStatus: { state: 'pending' } });
+    // Persistent, so access survives a browser restart. The token only spends this installation's free allowance.
+    await browser.storage.local.set({ hostedCredential: { endpoint: HOSTED_AI.baseUrl, token } });
+    await browser.storage.session.set({ hostedStatus: { state: 'pending' } });
   }
   if (!token) return { state: 'signedout' };
   const response = await call('/api/session', token);
   if (token !== await hostedToken()) return { state: 'signedout' };
   if (response.status === 401) {
-    await browser.storage.session.remove(['hostedCredential', 'hostedStatus']);
+    await removeAccess();
     return { state: 'signedout' };
   }
   if (!response.ok) throw new Error('Could not refresh your free AI allowance.');

@@ -1,4 +1,4 @@
 {
   "baseUrl": "https://vegsnap-ai.withered-flower-f0f2.workers.dev",
-  "model": "claude-sonnet-5-5"
+  "model": "claude-sonnet-5-6"
 }

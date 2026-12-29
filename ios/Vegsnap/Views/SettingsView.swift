@@ -31,7 +31,7 @@ struct SettingsView: View {
                         Text(Date(timeIntervalSince1970: status.expiresAt / 1000), style: .relative).font(.caption)
                         if !status.enabled { Text(L("Vegsnap AI is unavailable. Try again later.")) }
                     }
-                    Button(L(store.hosted.ready ? "Refresh allowance" : "Connect to free AI")) { if store.hosted.ready { store.hosted.refresh() } else { store.hosted.connect() } }.disabled(store.hosted.busy || store.settings.offline)
+                    Button(L(store.hosted.connected ? "Refresh allowance" : "Connect to free AI")) { if store.hosted.connected { store.hosted.refresh() } else { store.connectHosted() } }.disabled(store.hosted.busy || store.settings.offline)
                     if !store.hosted.token.isEmpty {
                         Button(L("Refresh connection")) { store.hosted.refresh() }.disabled(store.hosted.busy || store.settings.offline)
                         Button(L("Disconnect"), role: .destructive) { Task { await store.disconnectHosted() } }.disabled(store.disconnectingHosted)

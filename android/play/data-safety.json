@@ -68,7 +68,7 @@
       "optional": true,
       "purpose": "App functionality / Fraud prevention, security, and compliance",
       "when": "Connecting optional Vegsnap AI sends an anonymous installation identifier and session token to the maintainer-operated Cloudflare service. Hashes and usage counters enforce the limited free allowance.",
-      "retention": "Pending connections expire after ten minutes; verified sessions after 24 hours. Expired sessions and previous-day installation usage counters are removed hourly. Infrastructure backups and security logs follow Cloudflare policies.",
+      "retention": "Pending connections expire after ten minutes; verified sessions 90 days after their last use. Expired sessions and previous-day installation usage counters are removed hourly. Infrastructure backups and security logs follow Cloudflare policies.",
       "sharing": "Declared not shared under the service-provider or explicit user-initiated transfer exceptions. This classification does not mean no data leaves the device.",
       "shared": false,
       "ephemeral_processing": false

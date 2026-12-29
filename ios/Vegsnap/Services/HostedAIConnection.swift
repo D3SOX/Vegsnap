@@ -32,7 +32,12 @@ struct HostedAIStatus: Decodable {
     private var task: Task<Void, Never>?
     private var generation = 0
     private var credentialKey: String { configuration.baseUrl + "/ios-access" }
-    var ready: Bool { Self.validToken(token) && status?.state == "connected" && status?.enabled == true && (status?.expiresAt ?? 0) > Date().timeIntervalSince1970 * 1000 }
+    /// Set only when the service itself refuses the saved token.
+    private(set) var rejected = false
+    var onConnected: (() -> Void)?
+    var connected: Bool { Self.validToken(token) && status?.state == "connected" && status?.enabled == true }
+    /// A saved token is worth trying until the service answers, so a check right after launch or a failed refresh keeps AI.
+    var ready: Bool { connected || Self.validToken(token) && status == nil && !rejected }
     init(configuration: ServiceConfiguration) throws {
         self.configuration = configuration
         token = try Keychain.read(configuration.baseUrl + "/ios-access")
@@ -73,13 +78,14 @@ struct HostedAIStatus: Decodable {
         let (data, response) = try await request("/api/session", method: "GET", token: token)
         try Task.checkCancellation()
         guard token == self.token else { return }
-        if response.statusCode == 401 { status = nil; return }
+        if response.statusCode == 401 { rejected = true; status = nil; return }
         guard response.statusCode == 200 else { throw AppError(L("Vegsnap AI is unavailable. Try again later.")) }
-        status = try HostedAIStatus.decode(data)
+        status = try HostedAIStatus.decode(data); rejected = false
+        if connected { onConnected?() }
     }
     func disconnect(offline: Bool) throws {
         cancel(); let previous = token
-        try Keychain.save("", for: credentialKey); token = ""; status = nil
+        try Keychain.save("", for: credentialKey); token = ""; status = nil; rejected = false
         if !offline && Self.validToken(previous) { perform { _ = try await self.request("/api/session", method: "DELETE", token: previous) } }
     }
     private func request(_ path: String, method: String, token: String, body: [String: String]? = nil) async throws -> (Data, HTTPURLResponse) {

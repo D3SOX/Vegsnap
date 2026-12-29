@@ -960,13 +960,29 @@ import Security
         let token = String(repeating: "a", count: 64)
         try Keychain.save(token, for: base + "/ios-access")
         let connection = try HostedAIConnection(configuration: ServiceConfiguration(baseUrl: base, model: "fixture"))
-        XCTAssertFalse(connection.ready)
+        // A saved token is used right away; only the service can refuse it.
+        XCTAssertTrue(connection.ready); XCTAssertFalse(connection.connected)
+        var connections = 0
+        connection.onConnected = { connections += 1 }
         connection.refresh()
         for _ in 0..<100 { if !connection.busy { break }; try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(connection.connected); XCTAssertEqual(connections, 1)
         XCTAssertTrue(connection.ready); XCTAssertEqual(connection.status?.remaining, 3)
         try connection.disconnect(offline: true)
         XCTAssertFalse(connection.ready); XCTAssertNil(connection.status)
         XCTAssertEqual(try Keychain.read(base + "/ios-access"), "")
+    }
+    func testOnlyUndecidedChecksWithoutHostedAccessOfferToReconnect() throws {
+        var hosted = Settings(); hosted.connection = "hosted"; hosted.offline = false
+        var result = try analyze("Ingredients: water, E471")
+        XCTAssertEqual(result.outcome, .uncertain)
+        result.usedAI = false; result.aiError = nil
+        for status in ["disabled", "unconfigured"] { result.aiStatus = status; XCTAssertTrue(result.missedHostedAI(hosted)) }
+        result.aiStatus = "failed"; XCTAssertFalse(result.missedHostedAI(hosted))
+        result.aiError = AIError(code: "authentication", message: ""); XCTAssertTrue(result.missedHostedAI(hosted))
+        result.usedAI = true; XCTAssertFalse(result.missedHostedAI(hosted)); result.usedAI = false
+        hosted.offline = true; XCTAssertFalse(result.missedHostedAI(hosted)); hosted.offline = false
+        hosted.connection = "chatgpt"; XCTAssertFalse(result.missedHostedAI(hosted))
     }
     func testRemovingSavedAccountsPreservesUnrelatedSession() throws {
         let issuer = "https://auth.openai.com"

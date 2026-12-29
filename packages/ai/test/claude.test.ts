@@ -11,9 +11,9 @@ function runner(replies: { stop_reason: string; content: unknown[] }[]) {
   const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
     requests.push(JSON.parse(String(init?.body)));
     const reply = replies[requests.length - 1]!;
-    return Response.json({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 }, ...reply });
+    return Response.json({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 }, ...reply });
   }) as typeof globalThis.fetch;
-  const run = createClaudeRunner(new Anthropic({ apiKey: 'test', fetch, maxRetries: 0 }), 'claude-sonnet-5-5', () => { billed++; });
+  const run = createClaudeRunner(new Anthropic({ apiKey: 'test', fetch, maxRetries: 0 }), 'claude-sonnet-5-6', () => { billed++; });
   return { run: () => run(pass, new AbortController().signal), requests, billed: () => billed };
 }
 const search = (url: string) => [{ type: 'server_tool_use', id: url, name: 'web_search', input: { query: 'oats' } },

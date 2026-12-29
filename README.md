@@ -69,7 +69,7 @@ Open an image to see the original screenshot.
 
 ## AI and evidence
 
-For free AI checks, choose **Vegsnap AI** in Settings, select **Connect to free AI** and complete verification in your browser. Return to Vegsnap to see your remaining allowance. This connection needs no ChatGPT subscription, personal API key or desktop companion. Access expires after 24 hours and allowances reset at midnight UTC. A shared service limit can make free checks unavailable. A failed check counts against your allowance only if Anthropic had already returned a response.
+For free AI checks, choose **Vegsnap AI** in Settings, select **Connect to free AI** and complete verification in your browser. Return to Vegsnap to see your remaining allowance. This connection needs no ChatGPT subscription, personal API key or desktop companion. Access expires after 90 days without use and allowances reset at midnight UTC. A shared service limit can make free checks unavailable. A failed check counts against your allowance only if Anthropic had already returned a response.
 
 Product checks have a request limit per verified installation, so users sharing a mobile network or Wi-Fi connection have separate limits. A broader IP limit protects connection setup and other service requests, and each IP address can verify up to five connections per day. Temporary throttling asks you to wait a minute; exhausted daily allowances reset at midnight UTC. Up to three photos sent together count as one check.
 

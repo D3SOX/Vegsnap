@@ -652,7 +652,7 @@ try {
   deniedOrigins.delete(`${hostedConfig.baseUrl}/*`);
   assert.equal(hostedRequests.length, 0, 'Hosted setup respects both consent and host permissions');
   assert.equal((await listener!({ type: 'hosted', command: 'connect' }, firefoxTrusted)).ok, true);
-  const credential = session.hostedCredential as { endpoint: string; token: string };
+  const credential = local.hostedCredential as { endpoint: string; token: string };
   assert.match(credential.token, /^[a-f0-9]{64}$/);
   assert.equal(credential.endpoint, hostedConfig.baseUrl);
   assert.equal(hostedRequests[0]!.headers.get('Authorization'), `Bearer ${credential.token}`);
@@ -663,11 +663,17 @@ try {
   assert.match(String(installationId), /^[a-f0-9]{64}$/);
   assert.deepEqual(await hostedRequests[0]!.clone().json(), { installationId });
   assert.equal((await listener!({ type: 'hosted', command: 'connect' }, firefoxTrusted)).ok, true);
-  assert.equal((session.hostedCredential as { token: string }).token, credential.token, 'Connect resumes the pending session instead of minting a fresh allowance');
-  assert(!JSON.stringify(local).includes(credential.token), 'Hosted secrets stay out of persistent browser storage');
+  assert.equal((local.hostedCredential as { token: string }).token, credential.token, 'Connect resumes the pending session instead of minting a fresh allowance');
+  assert(!JSON.stringify(session).includes(credential.token), 'Access survives a browser restart, so it is not tied to session storage');
   hostedVerified = true;
   assert.equal((await listener!({ type: 'hosted', command: 'status' }, firefoxTrusted)).ok, true);
   assert.deepEqual(session.hostedStatus, { state: 'connected', remaining: 3, expiresAt: (session.hostedStatus as { expiresAt: number }).expiresAt, enabled: true });
+  assert.equal((await listener!({ type: 'hosted', command: 'status', recheck: 'saved' }, firefoxTrusted)).ok, false, 'Only connecting can leave a check waiting');
+  hostedVerified = false;
+  assert.equal((await listener!({ type: 'hosted', command: 'connect', recheck: 'saved' }, firefoxTrusted)).ok, true);
+  hostedVerified = true;
+  const claims = await Promise.all([1, 2].map(() => listener!({ type: 'hosted', command: 'status' }, firefoxTrusted)));
+  assert.deepEqual(claims.map(claim => claim.ok && (claim.result as { recheck?: string }).recheck), ['saved', undefined], 'Exactly one window repeats the check after verification');
   await listener!({ type: 'check', input: { name: 'Unknown product' } }, firefoxTrusted);
   assert.equal(hostedProviderTokens.at(-1), credential.token);
   useRealEvaluator = true;
@@ -690,10 +696,10 @@ try {
   await until(() => (session.hostedStatus as { remaining: number }).remaining === 1, 'Failed AI attempts also refresh consumed allowance');
   hostedExpired = true;
   await listener!({ type: 'check', input: hostedPhoto }, firefoxTrusted);
-  await until(() => session.hostedCredential === undefined, 'An expired hosted attempt removes stale cached access');
+  await until(() => local.hostedCredential === undefined, 'An expired hosted attempt removes stale cached access');
   assert.equal(session.hostedStatus, undefined);
   hostedExpired = false; hostedExtractionFails = false;
-  session.hostedCredential = credential;
+  local.hostedCredential = credential;
   hostedRefreshFails = true;
   const statusFailed = await listener!({ type: 'check', input: hostedPhoto }, firefoxTrusted);
   assert(statusFailed.ok);
@@ -701,16 +707,16 @@ try {
   hostedRefreshFails = false; useRealEvaluator = false;
   assert.equal((await listener!({ type: 'hosted', command: 'disconnect' }, firefoxTrusted)).ok, true);
   assert.equal(hostedRequests.at(-1)!.method, 'DELETE');
-  assert.equal(session.hostedCredential, undefined);
+  assert.equal(local.hostedCredential, undefined);
   assert.equal(session.hostedStatus, undefined);
   assert.equal(local.hostedInstallationId, installationId, 'Disconnect preserves the anonymous allowance identifier');
   await listener!({ type: 'check', input: { name: 'Unknown product' } }, firefoxTrusted);
   assert.equal(calls.at(-1)!.provider, undefined, 'Disconnect immediately removes AI access');
-  session.hostedCredential = { endpoint: 'https://untrusted.example', token: 'a'.repeat(64) };
+  local.hostedCredential = { endpoint: 'https://untrusted.example', token: 'a'.repeat(64) };
   const beforeInvalidEndpoint = hostedRequests.length;
   assert.equal((await listener!({ type: 'hosted', command: 'status' }, firefoxTrusted)).ok, true);
   assert.equal(hostedRequests.length, beforeInvalidEndpoint, 'A token for a different endpoint is unusable');
-  delete session.hostedCredential;
+  delete local.hostedCredential;
   hostedVerified = false;
   const gate = deferred(); heldHostedConnect = gate.promise;
   const connecting = listener!({ type: 'hosted', command: 'connect' }, firefoxTrusted);
@@ -718,9 +724,9 @@ try {
   const disconnecting = listener!({ type: 'hosted', command: 'disconnect' }, firefoxTrusted);
   gate.resolve();
   assert((await connecting).ok && (await disconnecting).ok);
-  assert.equal(session.hostedCredential, undefined, 'An overlapping disconnect cannot resurrect a pending session');
+  assert.equal(local.hostedCredential, undefined, 'An overlapping disconnect cannot resurrect a pending session');
 } finally { globalThis.fetch = originalFetch; }
-console.log('Hosted AI: fixed endpoint, temporary credentials, browser verification, consent, revocation and concurrent windows verified');
+console.log('Hosted AI: fixed endpoint, revocable credentials, browser verification, waiting recheck, consent, revocation and concurrent windows verified');
 
 // Saved-account operations use only native registration IDs; tokens never reach extension state.
 function sharedAccount(): import('../src/companion-state').CompanionSnapshot { return session.chatGPTConnection as import('../src/companion-state').CompanionSnapshot; }

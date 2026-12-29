@@ -11,7 +11,7 @@
   "price": "free",
   "single_purpose": "Help users assess whether a product appears vegan by checking its ingredients, materials and product evidence.",
   "permission_justifications": {
-    "storage": "Save user preferences, optional on-device check history and imported offline product packs. API keys and connection state use session storage.",
+    "storage": "Save user preferences, optional on-device check history and imported offline product packs. The optional Vegsnap AI access token stays in local storage until disconnected or expired. API keys and connection state use session storage.",
     "contextMenus": "Offer “Check with Vegsnap” for text or product images the user explicitly selects.",
     "activeTab": "Read selected text and structured product data from the active page when the user invokes the toolbar.",
     "scripting": "Inspect the invoked active tab and inject packaged shop buttons only on sites the user enables. No remote code is executed.",
