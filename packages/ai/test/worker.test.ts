@@ -379,7 +379,7 @@ test('uses a fixed model without tools for a readable photo, and stores only cou
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ ...extraction, research: { searched: false, sources: [] } });
   expect(upstream).toHaveLength(1);
-  expect(upstream[0]).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'low' }, max_tokens: 16_000,
+  expect(upstream[0]).toMatchObject({ model: 'claude-sonnet-5-6', output_config: { effort: 'low' }, max_tokens: 16_000,
     system: [{ cache_control: { type: 'ephemeral' } }], messages: [{ content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AA==' } }, { type: 'text' }] }] });
   expect(upstream[0]?.tools).toBeUndefined();
   expect(instructions(upstream[0])).toStartWith(`${EXTRACTION_PROMPT}\nReply with only the JSON object`);
