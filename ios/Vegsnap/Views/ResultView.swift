@@ -31,7 +31,7 @@ struct ResultView: View {
                     Text(L("Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result."))
                     if store.hosted.status?.state == "pending" { Text(L("Verification pending")).foregroundStyle(.secondary) }
                     if let error = store.hosted.error { Text(error).foregroundStyle(.secondary) }
-                    Button(L("Connect and check again"), systemImage: "sparkles") { store.connectHosted(recheck: saved) }.disabled(store.hosted.busy).accessibilityIdentifier("connectAndRecheck")
+                    Button(L("Connect and check again"), systemImage: "sparkles") { store.connectHosted(recheck: saved.id) }.disabled(store.hosted.busy).accessibilityIdentifier("connectAndRecheck")
                     if store.hosted.busy { ProgressView() }
                 }
             }

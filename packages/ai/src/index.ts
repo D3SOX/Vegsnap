@@ -53,9 +53,8 @@ async function hashToken(request: Request): Promise<string> {
   return sha256(token);
 }
 const PENDING_IP_CONNECT_LIMIT = 3;
-const DAY_SECONDS = 86_400;
 // Counted from the last use, so regular users verify only once. Daily allowances are independent of it.
-const SESSION_SECONDS = 90 * DAY_SECONDS;
+const SESSION_SECONDS = 90 * 86_400;
 function product(value: unknown): { input: CheckInput; countryContext: Parameters<ProviderAdapter['extract']>[2] } {
   const fields = ['alternativeSearch', 'text', 'name', 'brand', 'barcode', 'sourceUrl', 'market', 'locale', 'category', 'complete', 'images', 'countryContext', 'databaseComposition'];
   if (!record(value) || Object.keys(value).some(key => !fields.includes(key))) throw new HttpError(400, 'Invalid product input.');
@@ -110,8 +109,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   if (path === '/api/session' && request.method === 'GET') {
     const session = await env.DB.prepare('SELECT verified, expires_at, day, checks, COALESCE((SELECT checks FROM installation_usage WHERE installation_hash = sessions.installation_hash AND day = ?), 0) AS installation_checks, COALESCE((SELECT checks FROM daily_budget WHERE day = ?), 0) AS global_checks FROM sessions WHERE token_hash = ? AND expires_at > ?').bind(today, today, tokenHash, now()).first<{verified: number; expires_at: number; day: string; checks: number; installation_checks: number; global_checks: number}>();
     if (!session) throw new HttpError(401, 'Your free session expired. Connect again in settings.');
-    // Renew at most once a day, so frequent status refreshes stay read-only.
-    if (session.verified && session.expires_at < now() + SESSION_SECONDS - DAY_SECONDS) {
+    if (session.verified) {
       session.expires_at = now() + SESSION_SECONDS;
       await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(session.expires_at, tokenHash).run();
     }

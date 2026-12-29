@@ -64,8 +64,8 @@ class VegsnapViewModel(application: Application) : AndroidViewModel(application)
     private val mutableHostedAI = MutableStateFlow(HostedAIStatus())
     internal val hostedAIState = mutableHostedAI.asStateFlow()
     private var hostedJob: Job? = null
-    /** The result to check again once browser verification has finished. */
-    private var hostedRecheck: JSONObject? = null
+    /** ID of the result to check again once browser verification has finished. */
+    private var hostedRecheck: String? = null
     private val hostedInstallationId by lazy {
         val store = application.getSharedPreferences("hosted-installation", android.content.Context.MODE_PRIVATE)
         store.getString("id", null) ?: ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
@@ -309,11 +309,11 @@ class VegsnapViewModel(application: Application) : AndroidViewModel(application)
         updateApiToken(settings.value.baseUrl, "").join()
         updateSettings { it.copy(model = "") }.join()
     }
-    internal fun connectHostedAI(recheck: JSONObject? = null, openBrowser: (String) -> Unit) {
+    internal fun connectHostedAI(recheck: String? = null, openBrowser: (String) -> Unit) {
         if (settings.value.offline || mutableHostedAI.value.busy || settings.value.connection != "hosted") return
         hostedRecheck = recheck
         hostedJob = viewModelScope.launch {
-            mutableHostedAI.value = HostedAIStatus(busy = true)
+            mutableHostedAI.update { it.copy(busy = true, message = null) }
             try {
                 val token = hostedAI.connect(hostedInstallationId, hostedToken.value)
                 if (settings.value.connection != "hosted" || settings.value.offline) return@launch
@@ -322,14 +322,21 @@ class VegsnapViewModel(application: Application) : AndroidViewModel(application)
                 acceptHostedStatus(status)
                 if (status.state == "pending") openBrowser(hostedAI.browserUrl(token))
             } catch (error: CancellationException) { throw error }
-            catch (_: Exception) { mutableHostedAI.value = HostedAIStatus(message = R.string.hosted_ai_error) }
+            catch (_: Exception) { mutableHostedAI.update { it.copy(message = R.string.hosted_ai_error) } }
             finally { mutableHostedAI.update { it.copy(busy = false) } }
         }
     }
     private fun acceptHostedStatus(status: HostedAIStatus) {
         mutableHostedAI.value = status
-        if (status.state != "connected") return
-        hostedRecheck?.let { hostedRecheck = null; retryHistory(it) }
+        val id = hostedRecheck
+        if (status.state != "connected" || status.enabled == false || id == null) return
+        viewModelScope.launch {
+            state.first { !it.busy && !it.capturing }
+            if (hostedRecheck != id) return@launch
+            hostedRecheck = null
+            // Read it again: the result may have been corrected or deleted during verification.
+            withContext(Dispatchers.IO) { database.history().find(id) }?.let { retryHistory(JSONObject(it.json)) }
+        }
     }
     internal fun resumeHostedAI() = viewModelScope.launch {
         settingsReady.await()

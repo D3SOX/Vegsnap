@@ -78,10 +78,9 @@ struct HostedAIStatus: Decodable {
         let (data, response) = try await request("/api/session", method: "GET", token: token)
         try Task.checkCancellation()
         guard token == self.token else { return }
-        rejected = response.statusCode == 401
-        if rejected { status = nil; return }
+        if response.statusCode == 401 { rejected = true; status = nil; return }
         guard response.statusCode == 200 else { throw AppError(L("Vegsnap AI is unavailable. Try again later.")) }
-        status = try HostedAIStatus.decode(data)
+        status = try HostedAIStatus.decode(data); rejected = false
         if connected { onConnected?() }
     }
     func disconnect(offline: Bool) throws {

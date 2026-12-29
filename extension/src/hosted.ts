@@ -23,7 +23,7 @@ export function hostedCommand(command: 'connect' | 'status' | 'disconnect', page
     if (command === 'connect' && page?.recheck) await browser.storage.session.set({ hostedRecheck: page.recheck });
     else if (command !== 'status') await browser.storage.session.remove('hostedRecheck');
     const status = await run(command);
-    if (!page || status.state !== 'connected') return status;
+    if (!page || status.state !== 'connected' || status.enabled === false) return status;
     const recheck: unknown = (await browser.storage.session.get('hostedRecheck')).hostedRecheck;
     if (typeof recheck !== 'string') return status;
     await browser.storage.session.remove('hostedRecheck');

@@ -30,8 +30,8 @@ import CryptoKit
     private var chatGPTTask: Task<Void, Never>?
     private var backgroundID: UIBackgroundTaskIdentifier = .invalid
     private var savedFallbackCountry: String
-    /// The result to check again once browser verification has finished.
-    private var hostedRecheck: SavedCheck?
+    /// ID of the result to check again once browser verification has finished.
+    private var hostedRecheck: String?
 
     init(root: URL? = nil, inboxDirectory: URL? = nil) throws {
         self.inboxDirectory = inboxDirectory ?? FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.vegsnap.ios")
@@ -60,8 +60,10 @@ import CryptoKit
         hiddenReplies = try files.read("hidden-replies.json") ?? []
         chatGPT.loadStatus()
         hosted.onConnected = { [weak self] in
-            guard let self, let saved = hostedRecheck else { return }
-            hostedRecheck = nil; recheck(saved)
+            guard let self, let id = hostedRecheck else { return }
+            hostedRecheck = nil
+            // Read it again: the result may have been corrected or deleted during verification.
+            if let saved = history.first(where: { $0.id == id }) { recheck(saved) }
         }
         try reloadPacks()
     }
@@ -355,8 +357,8 @@ import CryptoKit
             saveSettings()
         }
     }
-    func connectHosted(recheck saved: SavedCheck? = nil) {
-        hostedRecheck = saved; hosted.connect()
+    func connectHosted(recheck id: String? = nil) {
+        hostedRecheck = id; hosted.connect()
     }
     func recheck(_ saved: SavedCheck) {
         if enqueue(input: saved.input ?? saved.result.retryInput, photos: saved.photos, previousID: saved.id) {

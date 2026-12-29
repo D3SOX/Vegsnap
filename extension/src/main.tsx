@@ -102,6 +102,7 @@ export function App() {
   const [checkProgress, setCheckProgress] = useState<{ stage: CheckStage; startedAt: number }>();
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const activeCheckId = useRef<string | undefined>(undefined);
+  const activeCheck = useRef<Promise<CheckReply> | undefined>(undefined);
   const [ready, setReady] = useState(false);
   const [showStartupLoading, setShowStartupLoading] = useState(false);
   const activeModel = config.connection === 'hosted' ? HOSTED_AI.model : config.model;
@@ -216,11 +217,12 @@ export function App() {
     activeCheckId.current = requestId;
     setElapsedSeconds(0); setCheckProgress({ stage: 'evaluating', startedAt: Date.now() });
     try {
-      const checked = await request<CheckReply>({ type: 'check', input, requestId, ...(previousId ? { previousId } : {}) });
+      activeCheck.current = request<CheckReply>({ type: 'check', input, requestId, ...(previousId ? { previousId } : {}) });
+      const checked = await activeCheck.current;
       if (checked.onlineConsent) setOnlineCheck({ id: checked.id, previousId: previousId ?? checked.id, input, kind: checked.onlineConsent });
       return keepPhotos(checked);
     }
-    finally { if (activeCheckId.current === requestId) { activeCheckId.current = undefined; setCheckProgress(undefined); } }
+    finally { if (activeCheckId.current === requestId) { activeCheckId.current = undefined; activeCheck.current = undefined; setCheckProgress(undefined); } }
   }
   async function check(input: CheckInput) {
     await act(async () => {
@@ -363,7 +365,7 @@ export function App() {
     if (hostedOperation.current) return;
     hostedOperation.current = true;
     const consent = command === 'connect' ? requestDataConsent(AI_DATA, { origins: [endpointOrigin(HOSTED_AI.baseUrl)] }) : Promise.resolve(true);
-    if (command !== 'status') recheckSource.current = recheck;
+    if (command !== 'status') recheckSource.current = recheck && !savedHistory.some(item => item.id === recheck.id) ? recheck : undefined;
     setHostedBusy(true); setHostedError('');
     let claimed: string | undefined;
     try {
@@ -376,13 +378,13 @@ export function App() {
     finally { hostedOperation.current = false; setHostedBusy(false); }
     if (claimed) await recheckWithAI(claimed);
   }
-  /** Runs once access works. The window that asked may be a popup that has closed since, so fall back to History. */
+  /** Runs once access works. History comes first: it has later corrections, and the popup that asked may have closed. */
   async function recheckWithAI(id: string) {
     const waiting = recheckSource.current;
     recheckSource.current = undefined;
-    if (activeCheckId.current) return;
+    await activeCheck.current?.catch(() => {});
     await act(async () => {
-      const source = waiting?.id === id ? waiting : (await request<State>({ type: 'state' })).history.find(item => item.id === id);
+      const source = (await request<State>({ type: 'state' })).history.find(item => item.id === id) ?? (waiting?.id === id ? waiting : undefined);
       if (!source) return;
       const saved = source.photos ?? (await request<Record<string, string[]>>({ type: 'history-photos', ids: [id] }))[id];
       const checked = await runCheck(editableInput({ ...source, photos: saved }), id);

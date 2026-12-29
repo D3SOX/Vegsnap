@@ -24,7 +24,7 @@ internal class HostedAIConnection(val baseUrl: String, val model: String, privat
     fun browserUrl(token: String): String { require(token.matches(Regex("[a-f0-9]{64}"))); return "$baseUrl/#token=$token&client=android" }
     suspend fun status(token: String): HostedAIStatus {
         val result = try { request(token, "GET") } catch (error: AIProviderFailure) {
-            if (error.reason == AIErrorCode.AUTHENTICATION) return HostedAIStatus(state = "signedout", message = R.string.hosted_ai_error)
+            if (error.reason == AIErrorCode.AUTHENTICATION) return HostedAIStatus(state = "signedout")
             throw error
         }
         val state = result.getString("state")

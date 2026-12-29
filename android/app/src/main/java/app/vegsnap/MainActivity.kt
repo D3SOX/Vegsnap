@@ -611,7 +611,7 @@ private fun openHostedVerification(context: android.content.Context, url: String
     androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
 
 @Composable
-private fun MissedHostedAICard(result: JSONObject, model: VegsnapViewModel) {
+private fun MissedHostedAICard(resultId: String, model: VegsnapViewModel) {
     val context = LocalContext.current
     val hostedAI by model.hostedAIState.collectAsStateWithLifecycle()
     Card(Modifier.fillMaxWidth()) {
@@ -622,9 +622,8 @@ private fun MissedHostedAICard(result: JSONObject, model: VegsnapViewModel) {
             }
             Text(stringResource(R.string.hosted_ai_missed), style = MaterialTheme.typography.bodyMedium)
             if (hostedAI.state == "pending") Text(stringResource(R.string.hosted_ai_pending), style = MaterialTheme.typography.bodyMedium)
-            // The text above already covers expired access; only a failed connection attempt needs more.
-            if (hostedAI.state != "signedout") hostedAI.message?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
-            Button(onClick = { model.connectHostedAI(result) { openHostedVerification(context, it) } },
+            hostedAI.message?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+            Button(onClick = { model.connectHostedAI(resultId) { openHostedVerification(context, it) } },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !hostedAI.busy) {
                 Text(stringResource(R.string.hosted_ai_missed_action), textAlign = TextAlign.Center)
             }
@@ -653,6 +652,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
     val settings by model.settings.collectAsState()
     val sendToAI = canSendBarcodeToAI(originalResult)
     val missedAI = missedHostedAI(originalResult, settings, failedRetry?.failureReason)
+    val noticeExplainsFailure = missedAI && (failedRetry == null || failedRetry.failureReason == AIErrorCode.AUTHENTICATION)
     val locale = appLanguage(LocalConfiguration.current.locales[0].language)
     val communityState = rememberCommunityReplies(originalResult, settings.offline)
     val communityBaseUrl = remember(context) { JSONObject(context.assets.open("community-service.json").bufferedReader().use { it.readText() }).optString("baseUrl") }
@@ -699,7 +699,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             enabled = failedRetry == null, source = result.getJSONObject("identity").optString("marketSource").takeIf { it.isNotBlank() }) { model.updateProductMarket(resultId, it) }
                         HistoryPhotoStrip(result.getString("id"), model)
                         Text(result.getString("summary"))
-                        if (missedAI) MissedHostedAICard(originalResult, model)
+                        if (missedAI) MissedHostedAICard(resultId, model)
                         if (result.optString("outcome") == "not_vegan") AlternativeSearchButton(model,
                             initialQuery = alternativeQueryForProduct(result.getJSONObject("identity").optString("name"), result.getJSONObject("identity").optString("brand"),
                                 (0 until findings.length()).map { findings.getJSONObject(it) }.filter { it.optString("status") == "animal" }.map { it.optString("term") }), category = result.optString("category", "food"),
@@ -731,7 +731,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             Text(stringResource(R.string.ai_status_offline), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        (failedRetry?.failureReason?.message(locale, hosted = failedRetry.settings.connection == "hosted") ?: result.optJSONObject("aiError")?.optString("message"))?.takeIf { it.isNotBlank() && !missedAI }?.let {
+                        (failedRetry?.failureReason?.message(locale, hosted = failedRetry.settings.connection == "hosted") ?: result.optJSONObject("aiError")?.optString("message"))?.takeIf { it.isNotBlank() && !noticeExplainsFailure }?.let {
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         }
                         if (failedRetry?.failureReason == AIErrorCode.QUOTA && failedRetry.settings.connection == "chatgpt") {
