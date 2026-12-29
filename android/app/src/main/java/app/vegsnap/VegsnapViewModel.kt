@@ -331,11 +331,15 @@ class VegsnapViewModel(application: Application) : AndroidViewModel(application)
         val id = hostedRecheck
         if (status.state != "connected" || status.enabled == false || id == null) return
         viewModelScope.launch {
-            state.first { !it.busy && !it.capturing }
+            var entry: HistoryEntry?
+            do {
+                state.first { !it.busy && !it.capturing }
+                // Read it again: the result may have been corrected or deleted during verification.
+                entry = withContext(Dispatchers.IO) { database.history().find(id) }
+            } while (state.value.busy || state.value.capturing)
             if (hostedRecheck != id) return@launch
             hostedRecheck = null
-            // Read it again: the result may have been corrected or deleted during verification.
-            withContext(Dispatchers.IO) { database.history().find(id) }?.let { retryHistory(JSONObject(it.json)) }
+            entry?.let { retryHistory(JSONObject(it.json)) }
         }
     }
     internal fun resumeHostedAI() = viewModelScope.launch {
