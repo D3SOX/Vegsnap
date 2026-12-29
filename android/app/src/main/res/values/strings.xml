@@ -239,7 +239,10 @@
     <string name="hosted_ai">Vegsnap AI</string>
     <string name="hosted_ai_connect">Connect to free AI</string>
     <string name="hosted_ai_error">Free AI is unavailable, expired, or its allowance is full. Try connecting again later. Database checks, ChatGPT, and your own API key remain available.</string>
-    <string name="hosted_ai_hint">Limited free checks without a subscription or API key. Selected product text and photos pass through Cloudflare to Anthropic (Claude). Access expires after 24 hours; allowances reset at midnight UTC.</string>
+    <string name="hosted_ai_hint">Limited free checks without a subscription or API key. Selected product text and photos pass through Cloudflare to Anthropic (Claude). Access expires after 90 days without use; allowances reset at midnight UTC.</string>
+    <string name="hosted_ai_missed">Vegsnap AI wasn\'t connected for this check, or its access had expired. Connect it and check again for a more complete result.</string>
+    <string name="hosted_ai_missed_action">Connect and check again</string>
+    <string name="hosted_ai_missed_title">Checked without AI</string>
     <string name="hosted_ai_pending">Complete verification in your browser, then return to Vegsnap. Your connection updates automatically.</string>
     <string name="hosted_ai_refresh">Refresh connection</string>
     <string name="hosted_ai_refresh_hint">Connect to get your free allowance.</string>

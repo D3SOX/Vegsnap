@@ -1,5 +1,6 @@
 package app.vegsnap
 
+import org.json.JSONObject
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
@@ -51,6 +52,28 @@ class AppSettingsTest {
         assertTrue(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(state = "connected", enabled = true), "", token))
         assertFalse(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(state = "connected", enabled = false), "", token))
         assertFalse(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(state = "connected", enabled = true), "", ""))
+    }
+    @Test fun savedHostedAccessIsUsedUntilTheServiceRejectsIt() {
+        val settings = AppSettings(connection = "hosted")
+        val token = "a".repeat(64)
+        assertTrue(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(), "", token))
+        assertTrue(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(message = R.string.hosted_ai_error), "", token))
+        assertFalse(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(), "", ""))
+        assertFalse(aiConnectionReady(settings, ChatGPTStatus(), HostedAIStatus(state = "signedout"), "", token))
+    }
+    @Test fun onlyUndecidedChecksWithoutHostedAccessOfferToReconnect() {
+        val hosted = AppSettings(connection = "hosted")
+        fun result(aiStatus: String, error: String? = null) = JSONObject().put("outcome", "uncertain").put("usedAI", false).put("aiStatus", aiStatus)
+            .apply { error?.let { put("aiError", JSONObject().put("code", it)) } }
+        assertTrue(missedHostedAI(result("disabled"), hosted))
+        assertTrue(missedHostedAI(result("unconfigured"), hosted))
+        assertTrue(missedHostedAI(result("failed", "authentication"), hosted))
+        assertTrue(missedHostedAI(result("text"), hosted, AIErrorCode.AUTHENTICATION))
+        assertFalse(missedHostedAI(result("failed", "quota"), hosted))
+        assertFalse(missedHostedAI(result("disabled").put("outcome", "vegan"), hosted))
+        assertFalse(missedHostedAI(result("disabled").put("usedAI", true), hosted))
+        assertFalse(missedHostedAI(result("disabled"), hosted.copy(offline = true)))
+        assertFalse(missedHostedAI(result("disabled"), AppSettings(connection = "chatgpt")))
     }
     @Test fun apiChecksRequireAKeyAndModelWhileLocalModelsCanRunWithoutAKey() {
         val api = AppSettings(connection = "api", model = "fixture-model")

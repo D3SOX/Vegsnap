@@ -47,6 +47,7 @@ let grantConsent = false;
 let hostedVerified = false;
 let hostedEnabled = true;
 let hostedConnects = 0;
+let hostedRecheck: string | undefined;
 let communityReplyPage: { replies: unknown[]; more: boolean } = { replies: [], more: false };
 let hiddenReplies: string[] = [];
 let failCommunityLookup = false;
@@ -99,7 +100,10 @@ mock.module('wxt/browser', () => ({ browser: {
           const status = { state: message.command === 'connect' ? 'pending' : message.command === 'disconnect' || !saved || saved.state === 'signedout' ? 'signedout' : hostedVerified ? 'connected' : 'pending', remaining: 3, enabled: hostedEnabled };
           session.hostedStatus = status;
           storageChanged(['hostedStatus'], 'session');
-          return { ok: true, result: status };
+          if (message.command !== 'status') hostedRecheck = message.recheck;
+          const recheck = status.state === 'connected' ? hostedRecheck : undefined;
+          if (recheck) hostedRecheck = undefined;
+          return { ok: true, result: { ...status, ...(recheck ? { recheck } : {}) } };
         }
         case 'companion':
           accountRequests.push(message);
@@ -444,6 +448,42 @@ try {
   await act(async () => { render(null, roots[1]!); render(h(App, {}), roots[1]!); });
   await tab(roots[1]!, 'settings');
   await until(() => hostedSection(roots[1]!)?.textContent?.includes('Free checks remaining today: 3') === true, 'Reopening the extension refreshes a saved pending session');
+  const missedPhoto = 'data:image/jpeg;base64,AA==';
+  const missed: HistoryResult = { ...fixtureResult, id: 'missed-ai', title: 'Missed product', outcome: 'uncertain', aiStatus: 'unconfigured', photos: [missedPhoto] };
+  const beforeMissed = history;
+  const missedNotice = (root: HTMLElement) => root.querySelector('[aria-label="Checked without AI"]');
+  // Focus reaches every mounted window here, while only the one the user returns to gets it in a browser.
+  await act(async () => { render(null, roots[1]!); });
+  for (const popupClosed of [false, true]) {
+    hostedVerified = false; delete session.hostedStatus;
+    history = [missed]; changed();
+    await tab(roots[0]!, 'history');
+    await until(() => historyItems(roots[0]!).length === 1, 'The check without AI is in history');
+    await act(async () => { (historyItems(roots[0]!)[0] as HTMLButtonElement).click(); });
+    await until(() => !!missedNotice(roots[0]!)?.querySelector('button:not(:disabled)'), 'An undecided result says that it was checked without AI');
+    const beforeRecheck: number = checkRequests;
+    await act(async () => { missedNotice(roots[0]!)!.querySelector<HTMLButtonElement>('button')!.click(); });
+    await until(() => missedNotice(roots[0]!)?.textContent?.includes('Complete browser verification') === true, 'The result explains the pending verification');
+    assert.equal(checkRequests, beforeRecheck, 'Nothing is checked before verification');
+    if (popupClosed) await act(async () => { render(null, roots[0]!); render(h(App, {}), roots[0]!); });
+    hostedVerified = true;
+    await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+    await until(() => checkRequests === beforeRecheck + 1 && !missedNotice(roots[0]!), 'Returning from verification repeats the check');
+    assert.equal(checkedPreviousIds.at(-1), 'missed-ai');
+    assert.deepEqual(checkedInputs.at(-1)!.images, [missedPhoto], 'The repeated check includes the saved photos');
+  }
+  history = [{ ...missed, aiStatus: 'failed', aiError: { code: 'authentication', message: 'Expired' } }]; changed();
+  await tab(roots[0]!, 'history');
+  await act(async () => { (historyItems(roots[0]!)[0] as HTMLButtonElement).click(); });
+  assert(missedNotice(roots[0]!), 'Access that expired during a check gets the same notice');
+  history = [{ ...missed, aiStatus: 'disabled' }]; changed();
+  await tab(roots[0]!, 'history');
+  await act(async () => { (historyItems(roots[0]!)[0] as HTMLButtonElement).click(); });
+  assert(!missedNotice(roots[0]!), 'Choosing database-only checks is not reported as missing access');
+  history = beforeMissed; changed();
+  await act(async () => { render(h(App, {}), roots[1]!); });
+  await tab(roots[0]!, 'settings'); await tab(roots[1]!, 'settings');
+  await until(() => roots.every(root => hostedSection(root)?.textContent?.includes('Free checks remaining today')), 'Both windows show the connection again');
   const disconnectHosted = [...hostedSection(roots[0]!)!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Disconnect'); assert(disconnectHosted);
   await act(async () => { disconnectHosted.click(); });
   await until(() => roots.every(root => hostedSection(root)?.textContent?.includes('Connect to free AI')), 'Disconnect returns every window to the connection action');

@@ -52,6 +52,7 @@
 "Check the original record" = "Kontrollera originalposten";
 "Check the report text and reason." = "Kontrollera rapporttexten och anledningen.";
 "Check this product" = "Kontrollera den här produkten";
+"Checked without AI" = "Kontrollerad utan AI";
 "Checking" = "Kontroll";
 "Checks in progress" = "Pågående kontroller";
 "Choose a model" = "Välj en modell";
@@ -68,6 +69,7 @@
 "Connect ChatGPT" = "Anslut ChatGPT";
 "Connect ChatGPT in Settings." = "Anslut ChatGPT i Inställningar.";
 "Connect a ChatGPT Plus or Pro account. Your plan’s limits apply." = "Anslut ett ChatGPT Plus- eller Pro-konto. Prenumerationens gränser gäller.";
+"Connect and check again" = "Anslut och kontrollera igen";
 "Connect another account" = "Anslut ett annat konto";
 "Connect to free AI" = "Anslut till gratis AI";
 "Connected" = "Ansluten";
@@ -327,6 +329,7 @@
 "Vegan evidence" = "Veganskt belägg";
 "Vegsnap AI (free)" = "Vegsnap AI (gratis)";
 "Vegsnap AI is unavailable. Try again later." = "Vegsnap AI är inte tillgänglig. Försök igen senare.";
+"Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result." = "Vegsnap AI var inte anslutet vid den här kontrollen, eller så hade åtkomsten gått ut. Anslut och kontrollera igen för ett mer fullständigt resultat.";
 "Verification pending" = "Verifiering väntar";
 "View all replies" = "Visa alla svar";
 "Vision disabled" = "Bildanalys inaktiverad";

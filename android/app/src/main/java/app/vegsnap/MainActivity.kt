@@ -489,7 +489,7 @@ internal fun ColumnScope.AIConnectionSettings(settings: AppSettings, model: Vegs
             else if (hostedAI.state == "connected") stringResource(R.string.hosted_ai_remaining, hostedAI.remaining ?: 0)
             else stringResource(if (hostedAI.state == "pending") R.string.hosted_ai_pending else R.string.hosted_ai_refresh_hint))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hostedAI.state != "connected") Button(onClick = { model.connectHostedAI { url -> androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) } },
+            if (hostedAI.state != "connected") Button(onClick = { model.connectHostedAI { openHostedVerification(context, it) } },
                 modifier = Modifier.heightIn(min = 48.dp), enabled = !settings.offline && !hostedAI.busy && hostedAI.enabled != false) { Text(stringResource(R.string.hosted_ai_connect)) }
             if (hostedToken.isNotBlank()) {
                 OutlinedButton(onClick = { model.refreshHostedAI() }, modifier = Modifier.heightIn(min = 48.dp), enabled = !settings.offline && !hostedAI.busy) { Text(stringResource(R.string.hosted_ai_refresh)) }
@@ -607,6 +607,31 @@ private fun OcrDownloadProgress(language: OcrLanguage, state: OcrLanguageState, 
     TextButton(onClick = model::cancelOcrDownload) { Text(stringResource(R.string.cancel)) }
 }
 
+private fun openHostedVerification(context: android.content.Context, url: String) =
+    androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
+
+@Composable
+private fun MissedHostedAICard(result: JSONObject, model: VegsnapViewModel) {
+    val context = LocalContext.current
+    val hostedAI by model.hostedAIState.collectAsStateWithLifecycle()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp))
+                Text(stringResource(R.string.hosted_ai_missed_title), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.hosted_ai_missed), style = MaterialTheme.typography.bodyMedium)
+            if (hostedAI.state == "pending") Text(stringResource(R.string.hosted_ai_pending), style = MaterialTheme.typography.bodyMedium)
+            // The text above already covers expired access; only a failed connection attempt needs more.
+            if (hostedAI.state != "signedout") hostedAI.message?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+            Button(onClick = { model.connectHostedAI(result) { openHostedVerification(context, it) } },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !hostedAI.busy) {
+                Text(stringResource(R.string.hosted_ai_missed_action), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
@@ -627,6 +652,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
     val context = LocalContext.current
     val settings by model.settings.collectAsState()
     val sendToAI = canSendBarcodeToAI(originalResult)
+    val missedAI = missedHostedAI(originalResult, settings, failedRetry?.failureReason)
     val locale = appLanguage(LocalConfiguration.current.locales[0].language)
     val communityState = rememberCommunityReplies(originalResult, settings.offline)
     val communityBaseUrl = remember(context) { JSONObject(context.assets.open("community-service.json").bufferedReader().use { it.readText() }).optString("baseUrl") }
@@ -673,6 +699,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             enabled = failedRetry == null, source = result.getJSONObject("identity").optString("marketSource").takeIf { it.isNotBlank() }) { model.updateProductMarket(resultId, it) }
                         HistoryPhotoStrip(result.getString("id"), model)
                         Text(result.getString("summary"))
+                        if (missedAI) MissedHostedAICard(originalResult, model)
                         if (result.optString("outcome") == "not_vegan") AlternativeSearchButton(model,
                             initialQuery = alternativeQueryForProduct(result.getJSONObject("identity").optString("name"), result.getJSONObject("identity").optString("brand"),
                                 (0 until findings.length()).map { findings.getJSONObject(it) }.filter { it.optString("status") == "animal" }.map { it.optString("term") }), category = result.optString("category", "food"),
@@ -689,7 +716,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             "images" -> R.string.ai_status_images
                             else -> if (result.optBoolean("usedAI")) R.string.ai_status_used else null
                         }
-                        aiStatusText?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium,
+                        if (!missedAI) aiStatusText?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium,
                             color = if (aiStatus == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (result.optBoolean("usedAI")) {
                             val reportText = buildString {
@@ -704,7 +731,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             Text(stringResource(R.string.ai_status_offline), style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        (failedRetry?.failureReason?.message(locale, hosted = failedRetry.settings.connection == "hosted") ?: result.optJSONObject("aiError")?.optString("message"))?.takeIf { it.isNotBlank() }?.let {
+                        (failedRetry?.failureReason?.message(locale, hosted = failedRetry.settings.connection == "hosted") ?: result.optJSONObject("aiError")?.optString("message"))?.takeIf { it.isNotBlank() && !missedAI }?.let {
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         }
                         if (failedRetry?.failureReason == AIErrorCode.QUOTA && failedRetry.settings.connection == "chatgpt") {
@@ -718,7 +745,7 @@ internal fun ResultSheet(originalResult: JSONObject, onClose: () -> Unit, onRech
                             else -> null
                         }
                         webSearchText?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (aiStatus in setOf("disabled", "unconfigured", "vision_disabled")) {
+                        if (!missedAI && aiStatus in setOf("disabled", "unconfigured", "vision_disabled")) {
                             TextButton(onClick = onSettings) { Text(stringResource(R.string.ai_settings)) }
                         }
                     }

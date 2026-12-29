@@ -52,6 +52,7 @@
 "Check the original record" = "Originaleintrag prüfen";
 "Check the report text and reason." = "Prüfe den Meldungstext und die Begründung.";
 "Check this product" = "Dieses Produkt prüfen";
+"Checked without AI" = "Ohne KI geprüft";
 "Checking" = "Prüfung";
 "Checks in progress" = "Laufende Prüfungen";
 "Choose a model" = "Modell auswählen";
@@ -68,6 +69,7 @@
 "Connect ChatGPT" = "ChatGPT verbinden";
 "Connect ChatGPT in Settings." = "Verbinde ChatGPT in den Einstellungen.";
 "Connect a ChatGPT Plus or Pro account. Your plan’s limits apply." = "Verbinde ein ChatGPT-Plus- oder Pro-Konto. Es gelten die Limits deines Abos.";
+"Connect and check again" = "Verbinden und erneut prüfen";
 "Connect another account" = "Weiteres Konto verbinden";
 "Connect to free AI" = "Mit kostenloser KI verbinden";
 "Connected" = "Verbunden";
@@ -327,6 +329,7 @@
 "Vegan evidence" = "Vegan-Beleg";
 "Vegsnap AI (free)" = "Vegsnap-KI (kostenlos)";
 "Vegsnap AI is unavailable. Try again later." = "Die Vegsnap-KI ist nicht verfügbar. Versuche es später erneut.";
+"Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result." = "Vegsnap KI war bei dieser Prüfung nicht verbunden oder der Zugang war abgelaufen. Verbinde sie und prüfe erneut, um ein vollständigeres Ergebnis zu erhalten.";
 "Verification pending" = "Verifizierung ausstehend";
 "View all replies" = "Alle Antworten ansehen";
 "Vision disabled" = "Bildanalyse deaktiviert";

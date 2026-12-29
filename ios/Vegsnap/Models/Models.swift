@@ -69,6 +69,11 @@ struct CheckResult: Codable, Identifiable {
         basis == "manufacturer" ? L(outcome == .vegan ? "Manufacturer says vegan" : "Manufacturer says not vegan") : outcome.label
     }
     var outcomeIcon: String { basis == "manufacturer" ? "building.2.fill" : outcome.icon }
+    /// An undecided result that Vegsnap AI could still improve because it had no working access during the check.
+    func missedHostedAI(_ settings: Settings) -> Bool {
+        settings.connection == "hosted" && !settings.offline && outcome == .uncertain && !usedAI &&
+            (["disabled", "unconfigured"].contains(aiStatus) || aiStatus == "failed" && aiError?.code == "authentication")
+    }
     var retryInput: CheckInput {
         CheckInput(text: evidence.filter { ["user_text", "ocr"].contains($0.kind) }.map(\.excerpt).joined(separator: "\n"), barcode: identity.barcode ?? "", name: identity.name ?? "", brand: identity.brand ?? "", category: category, complete: false, market: identity.market, locale: language, autoMarket: identity.marketSource == "manual" ? false : nil)
     }

@@ -9,7 +9,8 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal data class HostedAIStatus(val state: String = "signedout", val remaining: Int? = null, val busy: Boolean = false, val message: Int? = null, val enabled: Boolean? = null)
+/** The state stays "unknown" until the service has answered; only its answer makes a saved token unusable. */
+internal data class HostedAIStatus(val state: String = "unknown", val remaining: Int? = null, val busy: Boolean = false, val message: Int? = null, val enabled: Boolean? = null)
 internal fun isHostedAIAppReturn(uri: String?): Boolean = uri == "vegsnap://ai/complete"
 internal class HostedAIConnection(val baseUrl: String, val model: String, private val http: OkHttpClient = CheckRepository.defaultHttpClient()) {
     init { require(validEndpoint(baseUrl) && baseUrl.isNotBlank()) }
@@ -23,7 +24,7 @@ internal class HostedAIConnection(val baseUrl: String, val model: String, privat
     fun browserUrl(token: String): String { require(token.matches(Regex("[a-f0-9]{64}"))); return "$baseUrl/#token=$token&client=android" }
     suspend fun status(token: String): HostedAIStatus {
         val result = try { request(token, "GET") } catch (error: AIProviderFailure) {
-            if (error.reason == AIErrorCode.AUTHENTICATION) return HostedAIStatus(message = R.string.hosted_ai_error)
+            if (error.reason == AIErrorCode.AUTHENTICATION) return HostedAIStatus(state = "signedout", message = R.string.hosted_ai_error)
             throw error
         }
         val state = result.getString("state")

@@ -25,6 +25,16 @@ struct ResultView: View {
                     if let barcode = result.identity.barcode, !barcode.isEmpty { Label(barcode, systemImage: "barcode").font(.footnote).textSelection(.enabled) }
                 }.padding(.vertical, 8)
             } footer: { Text(L("Product evidence and company concerns are assessed separately. This result is not an allergy assessment.")) }
+            if saved.result.missedHostedAI(store.settings) {
+                Section {
+                    Label(L("Checked without AI"), systemImage: "exclamationmark.triangle").font(.headline).foregroundStyle(Color("WarningColor"))
+                    Text(L("Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result."))
+                    if store.hosted.status?.state == "pending" { Text(L("Verification pending")).foregroundStyle(.secondary) }
+                    if let error = store.hosted.error { Text(error).foregroundStyle(.secondary) }
+                    Button(L("Connect and check again"), systemImage: "sparkles") { store.connectHosted(recheck: saved) }.disabled(store.hosted.busy).accessibilityIdentifier("connectAndRecheck")
+                    if store.hosted.busy { ProgressView() }
+                }
+            }
             if result.outcome == .notVegan {
                 Section { NavigationLink(L("Vegan alternatives")) { AlternativesView(store: store, initialQuery: store.engine.alternativeQuery(result), initialCategory: result.category, productMarket: result.identity.market, excludeBarcode: result.identity.barcode) } }
             }
@@ -114,12 +124,7 @@ struct ResultView: View {
             } header: { Text(L("Product country")) } footer: { Text(L("Saving a correction refreshes community replies. Check again to refresh the original analysis.")) }
             CommunitySection(store: store, state: community, onRefresh: { communityRefresh += 1 })
             Section {
-                Button(L("Check again"), systemImage: "arrow.clockwise") {
-                    if store.enqueue(input: saved.input ?? result.retryInput, photos: saved.photos, previousID: saved.id) {
-                        store.selectedResult = nil
-                        store.selectedTab = "check"
-                    }
-                }
+                Button(L("Check again"), systemImage: "arrow.clockwise") { store.recheck(saved) }
                 ShareLink(item: result.title + "\n" + result.outcomeLabel + "\n\n" + result.summary) { Label(L("Share result"), systemImage: "square.and.arrow.up") }
                 ContentReportButton(store: store, kind: "result", result: result)
             }

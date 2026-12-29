@@ -53,6 +53,9 @@ async function hashToken(request: Request): Promise<string> {
   return sha256(token);
 }
 const PENDING_IP_CONNECT_LIMIT = 3;
+const DAY_SECONDS = 86_400;
+// Counted from the last use, so regular users verify only once. Daily allowances are independent of it.
+const SESSION_SECONDS = 90 * DAY_SECONDS;
 function product(value: unknown): { input: CheckInput; countryContext: Parameters<ProviderAdapter['extract']>[2] } {
   const fields = ['alternativeSearch', 'text', 'name', 'brand', 'barcode', 'sourceUrl', 'market', 'locale', 'category', 'complete', 'images', 'countryContext', 'databaseComposition'];
   if (!record(value) || Object.keys(value).some(key => !fields.includes(key))) throw new HttpError(400, 'Invalid product input.');
@@ -94,7 +97,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   const today = day();
   if (request.method === 'OPTIONS' && path.startsWith('/api/')) return new Response(null, { status: 204 });
   if (request.method === 'GET' && path === '/api/config') return json({ enabled: enabled(env), model: HOSTED_AI.model,
-    siteKey: env.TURNSTILE_SITE_KEY, sessionCheckLimit: limit(env.SESSION_CHECK_LIMIT), sessionHours: 24 });
+    siteKey: env.TURNSTILE_SITE_KEY, sessionCheckLimit: limit(env.SESSION_CHECK_LIMIT), sessionHours: SESSION_SECONDS / 3600 });
   if (!path.startsWith('/api/')) {
     if (!['GET', 'HEAD'].includes(request.method) || !['/', '/connect.js', '/style.css'].includes(path)) throw new HttpError(404, 'Not found.');
     return env.ASSETS.fetch(request);
@@ -107,6 +110,11 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   if (path === '/api/session' && request.method === 'GET') {
     const session = await env.DB.prepare('SELECT verified, expires_at, day, checks, COALESCE((SELECT checks FROM installation_usage WHERE installation_hash = sessions.installation_hash AND day = ?), 0) AS installation_checks, COALESCE((SELECT checks FROM daily_budget WHERE day = ?), 0) AS global_checks FROM sessions WHERE token_hash = ? AND expires_at > ?').bind(today, today, tokenHash, now()).first<{verified: number; expires_at: number; day: string; checks: number; installation_checks: number; global_checks: number}>();
     if (!session) throw new HttpError(401, 'Your free session expired. Connect again in settings.');
+    // Renew at most once a day, so frequent status refreshes stay read-only.
+    if (session.verified && session.expires_at < now() + SESSION_SECONDS - DAY_SECONDS) {
+      session.expires_at = now() + SESSION_SECONDS;
+      await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(session.expires_at, tokenHash).run();
+    }
     return json({ state: session.verified ? 'connected' : 'pending', expiresAt: session.expires_at * 1000,
       remaining: Math.max(0, Math.min(limit(env.SESSION_CHECK_LIMIT) - Math.max(session.day === today ? session.checks : 0, session.installation_checks),
         limit(env.DAILY_CHECK_LIMIT) - session.global_checks)), enabled: enabled(env) });
@@ -164,7 +172,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
         AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND verified = 0 AND expires_at > ?)`)
         .bind(ipHash, today, limit(env.DAILY_IP_CONNECT_LIMIT), today, limit(env.DAILY_CONNECT_LIMIT), tokenHash, now()),
       env.DB.prepare('UPDATE daily_budget SET connections = connections + 1 WHERE day = ? AND changes() = 1').bind(today),
-      env.DB.prepare('UPDATE sessions SET verified = 1, expires_at = ?, ip_hash = NULL WHERE token_hash = ? AND verified = 0 AND expires_at > ? AND changes() = 1').bind(now() + 86400, tokenHash, now()),
+      env.DB.prepare('UPDATE sessions SET verified = 1, expires_at = ?, ip_hash = NULL WHERE token_hash = ? AND verified = 0 AND expires_at > ? AND changes() = 1').bind(now() + SESSION_SECONDS, tokenHash, now()),
     ]);
     if (!verified[4]?.meta.changes) {
       const waiting = await env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND verified = 0 AND expires_at > ?').bind(tokenHash, now()).first();
@@ -184,7 +192,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND verified = 1 AND expires_at > ? AND (day != ? OR checks < ?)
         AND EXISTS (SELECT 1 FROM installation_usage WHERE installation_hash = sessions.installation_hash AND day = ? AND checks < ?))`)
       .bind(today, limit(env.DAILY_CHECK_LIMIT), tokenHash, now(), today, limit(env.SESSION_CHECK_LIMIT), today, limit(env.SESSION_CHECK_LIMIT)),
-    env.DB.prepare('UPDATE sessions SET checks = CASE WHEN day = ? THEN checks + 1 ELSE 1 END, day = ? WHERE token_hash = ? AND changes() = 1').bind(today, today, tokenHash),
+    env.DB.prepare('UPDATE sessions SET checks = CASE WHEN day = ? THEN checks + 1 ELSE 1 END, day = ?, expires_at = ? WHERE token_hash = ? AND changes() = 1').bind(today, today, now() + SESSION_SECONDS, tokenHash),
     env.DB.prepare('UPDATE installation_usage SET checks = checks + 1 WHERE day = ? AND installation_hash = (SELECT installation_hash FROM sessions WHERE token_hash = ?) AND changes() = 1').bind(today, tokenHash),
   ]);
   if (!results[3]?.meta.changes) {

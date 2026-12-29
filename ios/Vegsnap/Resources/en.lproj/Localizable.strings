@@ -52,6 +52,7 @@
 "Check the original record" = "Check the original record";
 "Check the report text and reason." = "Check the report text and reason.";
 "Check this product" = "Check this product";
+"Checked without AI" = "Checked without AI";
 "Checking" = "Checking";
 "Checks in progress" = "Checks in progress";
 "Choose a model" = "Choose a model";
@@ -68,6 +69,7 @@
 "Connect ChatGPT" = "Connect ChatGPT";
 "Connect ChatGPT in Settings." = "Connect ChatGPT in Settings.";
 "Connect a ChatGPT Plus or Pro account. Your plan’s limits apply." = "Connect a ChatGPT Plus or Pro account. Your plan’s limits apply.";
+"Connect and check again" = "Connect and check again";
 "Connect another account" = "Connect another account";
 "Connect to free AI" = "Connect to free AI";
 "Connected" = "Connected";
@@ -327,6 +329,7 @@
 "Vegan evidence" = "Vegan evidence";
 "Vegsnap AI (free)" = "Vegsnap AI (free)";
 "Vegsnap AI is unavailable. Try again later." = "Vegsnap AI is unavailable. Try again later.";
+"Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result." = "Vegsnap AI wasn't connected for this check, or its access had expired. Connect it and check again for a more complete result.";
 "Verification pending" = "Verification pending";
 "View all replies" = "View all replies";
 "Vision disabled" = "Vision disabled";

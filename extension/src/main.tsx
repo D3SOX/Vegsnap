@@ -123,6 +123,8 @@ export function App() {
   const settingsWrites = useRef<Promise<void>>(Promise.resolve());
   const credentialRevision = useRef(0);
   const hostedOperation = useRef(false);
+  // Results outside History exist only in this window, so keep the one waiting for access.
+  const recheckSource = useRef<HistoryResult | undefined>(undefined);
   const configRef = useRef(config);
   const sharedRefresh = useRef<() => Promise<void>>(() => Promise.resolve());
   const resultHeading = useRef<HTMLHeadingElement | null>(null);
@@ -132,6 +134,8 @@ export function App() {
   const mt = marketMessages[config.language];
   const reportLinks = result ? communityLinks(result, config.language) : undefined;
   const reportOrigin = reportLinks ? new URL(reportLinks.submit).origin : '';
+  const missedHostedAI = config.connection === 'hosted' && !!result && result.outcome === 'uncertain' && !result.usedAI &&
+    (result.aiStatus === 'unconfigured' || result.aiStatus === 'failed' && result.aiError?.code === 'authentication');
   const isPopup = location.pathname.includes('popup');
   const alternativeResearchEnabled = config.connection === 'chatgpt'
     ? account.state === 'connected' && !!config.model
@@ -174,7 +178,7 @@ export function App() {
       return undefined;
     };
     const storageChanged = (changes: Record<string, unknown>, area: string) => {
-      if ((area === 'local' && 'settings' in changes) || (area === 'session' && ['credential', 'chatGPTConnection', 'chatGPTModelCatalog', 'hostedStatus', 'hostedCredential'].some(key => key in changes))) void sync.refresh();
+      if ((area === 'local' && 'settings' in changes) || (area === 'session' && ['credential', 'chatGPTConnection', 'chatGPTModelCatalog', 'hostedStatus'].some(key => key in changes))) void sync.refresh();
     };
     const focus = () => {
       void sync.refresh();
@@ -355,17 +359,36 @@ export function App() {
     catch (cause) { localConfig({ ...configRef.current, language: previous }); setError(cause instanceof Error ? cause.message : t.languageSaveFailed); }
     finally { setLanguageSaving(false); }
   }
-  async function connectHosted(command: 'connect' | 'status' | 'disconnect') {
+  async function connectHosted(command: 'connect' | 'status' | 'disconnect', recheck?: HistoryResult) {
     if (hostedOperation.current) return;
     hostedOperation.current = true;
     const consent = command === 'connect' ? requestDataConsent(AI_DATA, { origins: [endpointOrigin(HOSTED_AI.baseUrl)] }) : Promise.resolve(true);
+    if (command !== 'status') recheckSource.current = recheck;
     setHostedBusy(true); setHostedError('');
+    let claimed: string | undefined;
     try {
       if (!(await consent)) throw new Error(t.dataConsentDenied);
-      setHosted(await request<HostedStatus>({ type: 'hosted', command }));
+      const status = await request<HostedStatus>({ type: 'hosted', command, ...(recheck ? { recheck: recheck.id } : {}) });
+      claimed = status.recheck;
+      setHosted(status);
       await refresh();
     } catch (cause) { setHostedError(cause instanceof Error ? cause.message : t.hostedUnavailable); }
     finally { hostedOperation.current = false; setHostedBusy(false); }
+    if (claimed) await recheckWithAI(claimed);
+  }
+  /** Runs once access works. The window that asked may be a popup that has closed since, so fall back to History. */
+  async function recheckWithAI(id: string) {
+    const waiting = recheckSource.current;
+    recheckSource.current = undefined;
+    if (activeCheckId.current) return;
+    await act(async () => {
+      const source = waiting?.id === id ? waiting : (await request<State>({ type: 'state' })).history.find(item => item.id === id);
+      if (!source) return;
+      const saved = source.photos ?? (await request<Record<string, string[]>>({ type: 'history-photos', ids: [id] }))[id];
+      const checked = await runCheck(editableInput({ ...source, photos: saved }), id);
+      // The claiming window may hold an unfinished scan, so only show the result.
+      setResult(checked); await refresh();
+    });
   }
   async function connect(command: CompanionCommand, options: AccountOptions = {}) {
     const operation = ++connectionOperation.current;
@@ -449,10 +472,14 @@ export function App() {
       {result ? <section class="result">
         <button type="button" class="text-button" onClick={newScan}>← {t.back}</button>
         <div class={`verdict ${result.outcome}`}><span class="eyebrow">{t.result}</span><h1 ref={resultHeading} tabIndex={-1}>{result.title}</h1><p>{result.summary}</p><div class="result-meta"><span>{result.identity.name ?? result.identity.barcode ?? t[result.category]}</span><span>{t.checked} {new Date(result.checkedAt).toLocaleDateString(config.language)}</span></div></div>
+        {missedHostedAI && <section class="alert" aria-label={t.hostedMissedTitle}><strong>{t.hostedMissedTitle}</strong><p>{t.hostedMissed}</p>
+          {hosted.state === 'pending' && <p role="status">{t.hostedPending}</p>}
+          {hostedError && <p role="alert">{hostedError}</p>}
+          <button type="button" class="primary" disabled={busy || hostedBusy} onClick={() => void connectHosted('connect', { ...storedResult!, photos: photos[storedResult!.id] })}>{t.hostedMissedAction}</button></section>}
         <button class="edit-details" type="button" disabled={busy} onClick={() => void editResult()}>{t.editDetails}</button>
         {result.outcome === 'not_vegan' && <Alternatives researchEnabled={alternativeResearchEnabled} key={`${result.id}:${result.identity.market}`} config={config} initialQuery={alternativeQueryForProduct(result.identity.name ?? '', result.identity.brand, result.findings.filter(finding => finding.status === 'animal').map(finding => finding.term))} category={result.category} market={result.identity.market} excludeBarcode={result.identity.barcode} research={researchAlternatives}/>}
         {photos[result.id]?.length ? <section class="history-photos"><h2>{t.savedPhotos}</h2>{photos[result.id]!.map((photo, index) => <details key={index}><summary><img src={photo} alt={`${t.savedPhotos} ${index + 1}`}/><span>{t.previewPhoto}</span></summary><img class="photo-expanded" src={photo} alt={`${t.savedPhotos} ${index + 1}`}/></details>)}</section> : null}
-        <p class="muted">{result.aiStatus === 'images' ? t.aiImages : result.aiStatus === 'text' ? t.aiText : result.aiStatus === 'failed' ? t.aiFailed : result.aiStatus === 'unconfigured' ? t.aiUnconfigured : result.aiStatus === 'disabled' ? t.aiDisabled : result.aiStatus === 'vision_disabled' ? t.aiVisionDisabled : result.aiStatus === 'offline' ? t.aiOffline : result.usedAI ? t.ai : t.local}</p>
+        {!missedHostedAI && <p class="muted">{result.aiStatus === 'images' ? t.aiImages : result.aiStatus === 'text' ? t.aiText : result.aiStatus === 'failed' ? t.aiFailed : result.aiStatus === 'unconfigured' ? t.aiUnconfigured : result.aiStatus === 'disabled' ? t.aiDisabled : result.aiStatus === 'vision_disabled' ? t.aiVisionDisabled : result.aiStatus === 'offline' ? t.aiOffline : result.usedAI ? t.ai : t.local}</p>}
         {reportOrigin && <div class="actions">
           {(result.usedAI || result.companyAssessment) && <ContentReportButton key={`ai:${result.id}`} kind="ai" locale={config.language} origin={reportOrigin} initialText={aiReportText(result)} send={contentFetch} allowSend={() => requestDataConsent(CONTENT_DATA)}/>}
           <ContentReportButton key={`result:${result.id}`} kind="result" locale={config.language} origin={reportOrigin} result={resultReport(result, { locale: config.language, platform: 'extension', appVersion: browser.runtime.getManifest().version })} send={contentFetch} allowSend={() => requestDataConsent(CONTENT_DATA)}/>

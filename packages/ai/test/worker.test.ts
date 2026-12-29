@@ -271,6 +271,26 @@ test('requires server-verified unexpired sessions and rejects wrong Turnstile ac
   expect((await check(token)).status).toBe(401);
   expect(upstream).toHaveLength(0);
 });
+test('sessions stay valid for 90 days after their last use without extending pending or expired ones', async () => {
+  const db = await mf.getD1Database('DB');
+  const seconds = () => Math.floor(Date.now() / 1000);
+  const remainingDays = async () => Math.max(0, Math.round((await db.prepare('SELECT expires_at FROM sessions').first<number>('expires_at') as number - seconds()) / 86_400));
+  const expireIn = (duration: number) => db.prepare('UPDATE sessions SET expires_at = ?').bind(seconds() + duration).run();
+  const token = await connect(false);
+  await request('/api/session', token);
+  expect(await remainingDays()).toBe(0);
+  expect((await request('/api/verify', token, { challenge: 'valid' })).status).toBe(200);
+  expect(await remainingDays()).toBe(90);
+  for (const use of [() => request('/api/session', token), () => check(token)]) {
+    await expireIn(3600);
+    expect((await use()).status).toBe(200);
+    expect(await remainingDays()).toBe(90);
+  }
+  await expireIn(-1);
+  expect((await request('/api/session', token)).status).toBe(401);
+  expect((await check(token)).status).toBe(401);
+  expect(await remainingDays()).toBe(0);
+});
 test('the broad IP guard bounds session reads and deletions with arbitrary tokens', async () => {
   const active = await connect();
   const env = await fixedIPWindow();

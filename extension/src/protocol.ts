@@ -43,7 +43,7 @@ export type Request =
   | { type: 'cache-community-result'; expected: string; result: HistoryResult }
   | { type: 'hide-reply'; id: string }
   | { type: 'restore-replies' }
-  | { type: 'hosted'; command: 'connect' | 'status' | 'disconnect' }
+  | { type: 'hosted'; command: 'connect' | 'status' | 'disconnect'; recheck?: string }
   | ({ type: 'companion'; command: CompanionCommand } & AccountOptions);
 export interface CheckProgressMessage { type: 'check-progress'; requestId: string; stage: CheckStage; }
 export interface CheckReply extends HistoryResult { onlineConsent?: 'database' | 'ai'; }
